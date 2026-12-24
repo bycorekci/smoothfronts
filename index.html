@@ -62,26 +62,26 @@ a:focus-visible{outline:2px solid #FBFAF3;outline-offset:4px}
   if(!('IntersectionObserver' in window)||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   var v=[].slice.call(document.querySelectorAll('video'));
   document.documentElement.className='m';
-  // One video downloads at a time: the one on screen first, then the rest in page order.
-  var cur=null,lite=navigator.connection&&navigator.connection.saveData;
-  function full(e){return e.got||e.readyState>3||!e.isConnected}
+  // Videos download whole, one at a time: the one on screen first, then the rest in page order.
+  // Each starts only when its file is complete, so it never stutters; until then its first frame is shown.
+  var cur=null,stop,lite=navigator.connection&&navigator.connection.saveData;
   function pump(){
-    var left=v.filter(function(e){return !full(e)}),e=left.filter(function(x){return x.seen})[0]||(lite?null:left[0]);
+    var left=v.filter(function(e){return !e.got&&e.isConnected}),e=left.filter(function(x){return x.seen})[0]||(lite?null:left[0]);
     if(!e||e===cur)return;
-    if(cur&&!full(cur)&&!cur.seen){cur.removeAttribute('src');cur.load()}
-    cur=e;if(!e.getAttribute('src')){e.preload='auto';e.src=e.dataset.src}
+    if(cur){if(cur.seen)return;stop.abort()}
+    cur=e;stop=new AbortController();
+    fetch(e.dataset.src,{signal:stop.signal}).then(function(r){if(!r.ok)throw r;return r.blob()})
+      .then(function(b){got(e,URL.createObjectURL(b))},function(x){if(x.name!=='AbortError')got(e,e.dataset.src)});
   }
-  // Start once enough is buffered, so it never stutters. 15 s is the last resort.
+  function got(e,u){e.got=true;e.preload='auto';e.src=u;if(cur===e)cur=null;play(e);pump()}
   function play(e){
-    if(!e.seen||e.held||e.ended||!e.paused)return;
-    if(!e.late&&!full(e)){pump();if(!e.wait)e.wait=setTimeout(function(){e.late=true;play(e)},15000);return}
-    var p=e.play();if(p)p.catch(function(x){if(x.name==='NotAllowedError'){e.remove();pump()}})
+    if(!e.got||!e.seen||e.held||e.ended||!e.paused)return;
+    var p=e.play();if(p)p.catch(function(x){if(x.name==='NotAllowedError')e.remove()})
   }
   var seen=new IntersectionObserver(function(a){a.forEach(function(x){var e=x.target;e.seen=x.isIntersecting;
-    if(e.seen)play(e);else if(e.loop)e.pause()})},{threshold:.45});
+    if(e.seen){play(e);pump()}else if(e.loop)e.pause()})},{threshold:.45});
   v.forEach(function(e){e.muted=true;seen.observe(e);
-    ['canplaythrough','suspend'].forEach(function(t){e.addEventListener(t,function(){if(!e.readyState)return;e.got=true;play(e);pump()})});
-    e.addEventListener('error',function(){if(!e.getAttribute('src'))return;e.remove();pump()});
+    e.addEventListener('error',function(){e.remove()});
     e.addEventListener('click',function(){if(e.loop&&!e.paused){e.held=true;e.pause()}else{e.held=false;if(e.ended)e.currentTime=0;play(e)}})});
   addEventListener('load',pump);
 })();
