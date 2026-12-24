@@ -77,6 +77,10 @@ a:focus-visible{outline:2px solid #FBFAF3;outline-offset:4px}
     ['canplaythrough','suspend'].forEach(function(t){e.addEventListener(t,function(){next(e)})});
     e.addEventListener('error',function(){e.remove()});
     e.addEventListener('click',function(){if(e.loop&&!e.paused){e.held=true;e.pause()}else{e.held=false;if(!e.loop)e.currentTime=0;play(e)}})});
+  // Once the page is up, fetch the videos one after another so they are ready before anyone scrolls to them.
+  function queue(i){var e=v[i],d=0;if(!e)return;function go(){if(!d){d=1;queue(i+1)}}
+    if(e.readyState>3)return go();['canplaythrough','suspend','error'].forEach(function(t){e.addEventListener(t,go)});load(e)}
+  if(!(navigator.connection&&navigator.connection.saveData))addEventListener('load',function(){queue(0)});
 })();
 </script>
 </body>
